@@ -1,0 +1,27 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache: true }
+      - name: Build and upload
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          repo=$(basename "${GITHUB_REPOSITORY}")
+          ver="${GITHUB_REF_NAME}"
+          dir="${repo}-${ver}-linux-amd64"
+          mkdir -p "${dir}"
+          for cmd in ./cmd/*/; do
+            CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" \
+              -o "${dir}/$(basename "$cmd")" "$cmd"
+          done
+          cp README.md LICENSE "${dir}/"
+          tar czf "${dir}.tar.gz" "${dir}"
+          gh release create "$ver" --verify-tag --title "$ver" "${dir}.tar.gz"
